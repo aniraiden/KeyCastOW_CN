@@ -135,31 +135,31 @@ struct Key specialKeys[] = {
 size_t nSpecialKeys = sizeof(specialKeys) / sizeof(Key);
 
 LPCWSTR mouseActions[] = {
-    L"MouseMove",
-    L"LButtonDown",
-    L"LButtonUp",
+    L"MouseMove", // 鼠标移动 MouseMove
+    L"LButtonDown", // 鼠标左键↓ LButtonDown
+    L"LButtonUp", // 鼠标左键↑ LButtonUp
     L"LButtonDBLCLK",
-    L"RButtonDown",
-    L"RButtonUp",
+    L"RButtonDown", // 鼠标右键↓ RButtonDown
+    L"RButtonUp", // 鼠标右键↑ RButtonUp
     L"RButtonDBLCLK",
-    L"MButtonDown",
-    L"MButtonUp",
+    L"MButtonDown", // 鼠标中键↓ MButtonDown
+    L"MButtonUp", // 鼠标中键↑ MButtonUp
     L"MButtonDBLCLK",
-    L"MouseWheel",
+    L"\u9f20\u6807\u6eda\u8f6e", // 鼠标滚轮 MouseWheel
     L"XButtonDown",
     L"XButtonUp",
     L"XButtonDBLCLK",
     L"MouseHWheel"
 };
 LPCWSTR mouseClicks[] = {
-    L"LClick",
-    L"RClick",
-    L"MClick"
+    L"\u9f20\u6807\u5de6\u952e", // 鼠标左键 LClick
+    L"\u9f20\u6807\u53f3\u952e", // 鼠标右键 RClick
+    L"\u9f20\u6807\u4e2d\u952e"  // 鼠标中键 MClick
 };
 LPCWSTR mouseDblClicks[] = {
-    L"LDblClick",
-    L"RDblClick",
-    L"MDblClick"
+    L"\u53cc\u51fb\u9f20\u6807\u5de6\u952e", // 双击鼠标左键 LDblClick
+    L"\u53cc\u51fb\u9f20\u6807\u53f3\u952e", // 双击鼠标右键 RDblClick
+    L"\u53cc\u51fb\u9f20\u6807\u4e2d\u952e"  // 双击鼠标中键 MDblClick
 };
 
 size_t nMouseActions = sizeof(mouseActions) / sizeof(LPCWSTR);
