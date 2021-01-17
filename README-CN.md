@@ -14,3 +14,7 @@ KeyCastOW，用于Windows的按键可视化工具，允许您在录制屏幕时�
 ## License 开源协议
 
 MIT License
+
+## Screenshot 截图
+
+![image](./pic/keycastow.png)
