@@ -30,7 +30,7 @@ struct Key specialKeys[] = {
     {0x1D, L"Nonconvert"},
     {0x1E, L"Accept"},
     {0x1F, L"ModeChange"},
-    {0x20, L"Space"},              // space
+    {0x20, L"\u7a7a\u683c"},       // space
     {0x21, L"PageUp"},
     {0x22, L"PageDown"},
     {0x23, L"End"},
@@ -135,21 +135,21 @@ struct Key specialKeys[] = {
 size_t nSpecialKeys = sizeof(specialKeys) / sizeof(Key);
 
 LPCWSTR mouseActions[] = {
-    L"MouseMove", // 鼠标移动 MouseMove
-    L"LButtonDown", // 鼠标左键↓ LButtonDown
-    L"LButtonUp", // 鼠标左键↑ LButtonUp
-    L"LButtonDBLCLK",
-    L"RButtonDown", // 鼠标右键↓ RButtonDown
-    L"RButtonUp", // 鼠标右键↑ RButtonUp
-    L"RButtonDBLCLK",
-    L"MButtonDown", // 鼠标中键↓ MButtonDown
-    L"MButtonUp", // 鼠标中键↑ MButtonUp
-    L"MButtonDBLCLK",
+    L"\u9f20\u6807\u79fb\u52a8", // 鼠标移动 MouseMove
+    L"\u5de6\u952e\u62d6\u62fd\u4e0b", // 鼠标左键↓ LButtonDown
+    L"\u5de6\u952e\u62d6\u62fd\u4e0a", // 鼠标左键↑ LButtonUp
+    L"\u53cc\u51fb\u5de6\u952e",
+    L"\u53f3\u952e\u62d6\u62fd\u4e0b", // 鼠标右键↓ RButtonDown
+    L"\u53f3\u952e\u62d6\u62fd\u4e0a", // 鼠标右键↑ RButtonUp
+    L"\u53cc\u51fb\u53f3\u952e",
+    L"\u4e2d\u952e\u62d6\u62fd\u4e0b", // 鼠标中键↓ MButtonDown
+    L"\u4e2d\u952e\u62d6\u62fd\u4e0a", // 鼠标中键↑ MButtonUp
+    L"\u53cc\u51fb\u4e2d\u952e",
     L"\u9f20\u6807\u6eda\u8f6e", // 鼠标滚轮 MouseWheel
-    L"XButtonDown",
-    L"XButtonUp",
-    L"XButtonDBLCLK",
-    L"MouseHWheel"
+    L"\u4fa7\u952e\u62d6\u62fd\u4e0b",
+    L"\u4fa7\u952e\u62d6\u62fd\u4e0a",
+    L"\u53cc\u51fb\u4fa7\u952e",
+    L"\u9f20\u6807\u6a2a\u5411\u6eda\u8f6e"
 };
 LPCWSTR mouseClicks[] = {
     L"\u9f20\u6807\u5de6\u952e", // 鼠标左键 LClick
@@ -171,9 +171,10 @@ extern BOOL mouseCapturingMod;
 extern BOOL keyAutoRepeat;
 extern BOOL mergeMouseActions;
 extern BOOL onlyCommandKeys;
-extern WCHAR comboChars[3];
+extern WCHAR comboChars[4];
 extern BOOL positioning;
 extern WCHAR deferredLabel[64];
+extern CRITICAL_SECTION g_csRender;
 HHOOK kbdhook, moshook;
 void showText(LPCWSTR text, int behavior = 0);
 void fadeLastLabel(BOOL weither);
@@ -395,7 +396,7 @@ LRESULT CALLBACK LLMouseProc(int nCode, WPARAM wp, LPARAM lp)
 
         if (!(ms->flags & LLMHF_INJECTED)) {
             if(idx == 10) {
-                swprintf(c, 64, (int)(ms->mouseData) > 0 ? L"%sUp" : L"%sDown", mouseActions[idx]);
+                swprintf(c, 64, (int)(ms->mouseData) > 0 ? L"%s\u4e0a" : L"%s\u4e0b", mouseActions[idx]);
             } else if(mergeMouseActions) {
                 switch (idx) {
                     case 1:
@@ -406,7 +407,9 @@ LRESULT CALLBACK LLMouseProc(int nCode, WPARAM wp, LPARAM lp)
                         if(lastClick > 0 && (GetTickCount() - lastClick) <= GetDoubleClickTime()) {
                             behavior = 3;
                             // clear deferred label like LButtonDown/RButtonDown/MButtonDown
+                            EnterCriticalSection(&g_csRender);
                             deferredLabel[0] = '\0';
+                            LeaveCriticalSection(&g_csRender);
                         } else {
                             // show it some time later instead of right now
                             behavior = 3;
@@ -421,7 +424,9 @@ LRESULT CALLBACK LLMouseProc(int nCode, WPARAM wp, LPARAM lp)
                         } else {
                             behavior = 2;
                             // clear deferred label like LButtonDown/RButtonDown/MButtonDown
+                            EnterCriticalSection(&g_csRender);
                             deferredLabel[0] = '\0';
+                            LeaveCriticalSection(&g_csRender);
                             if(lastClick > 0) {
                                 if((GetTickCount() - lastClick) <= GetDoubleClickTime()) {
                                     swprintf(c, 64, mouseDblClicks[(idx-2)/3]);

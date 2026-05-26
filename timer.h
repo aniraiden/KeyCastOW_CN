@@ -54,6 +54,32 @@ public:
         m_hTimer = NULL ;
     }
 
+    void StopAndWait()
+    {
+        if(m_hTimer)
+        {
+            HANDLE hEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
+            HANDLE hTimer = m_hTimer;
+            m_hTimer = NULL ;
+            if(hEvent)
+            {
+                if(DeleteTimerQueueTimer( NULL, hTimer, hEvent ) || GetLastError() == ERROR_IO_PENDING)
+                {
+                    while(MsgWaitForMultipleObjects(1, &hEvent, FALSE, INFINITE, QS_ALLINPUT) != WAIT_OBJECT_0)
+                    {
+                        MSG msg;
+                        while(PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
+                        {
+                            TranslateMessage(&msg);
+                            DispatchMessage(&msg);
+                        }
+                    }
+                }
+                CloseHandle(hEvent);
+            }
+        }
+    }
+
     void (*OnTimedEvent)();
 
     void SetCount(int value)

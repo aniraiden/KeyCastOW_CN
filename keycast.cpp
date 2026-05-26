@@ -65,6 +65,10 @@ UINT tcKey = 0x42;      // 0x42 is 'b'
 Color clearColor(0, 127, 127, 127);
 #define BRANDINGMAX 256
 WCHAR branding[BRANDINGMAX];
+CRITICAL_SECTION g_csRender;
+HDC g_hCanvasDC = NULL;
+HBITMAP g_hCanvasBitmap = NULL;
+HBITMAP g_hCanvasOldBitmap = NULL;
 WCHAR comboChars[4];
 POINT deskOrigin;
 
@@ -199,7 +203,8 @@ void updateLayeredWindow(HWND hwnd) {
 }
 void eraseLabel(int i) {
     RectF &rt = keyLabels[i].rect;
-    RectF rc(rt.X-labelSettings.borderSize, rt.Y-labelSettings.borderSize, rt.Width+2*labelSettings.borderSize+1, rt.Height+2*labelSettings.borderSize+1);
+    REAL padding = (REAL)(labelSettings.borderSize + labelSettings.cornerSize + 4);
+    RectF rc(rt.X-padding, rt.Y-padding, rt.Width+2*padding, rt.Height+2*padding);
     gCanvas->SetClip(rc);
     gCanvas->Clear(clearColor);
     gCanvas->ResetClip();
@@ -252,7 +257,9 @@ void updateLabel(int i) {
 }
 
 void fadeLastLabel(BOOL whether) {
+    EnterCriticalSection(&g_csRender);
     keyLabels[labelCount-1].fade = whether;
+    LeaveCriticalSection(&g_csRender);
 }
 
 static int newStrokeCount = 0;
@@ -261,6 +268,7 @@ static int deferredTime;
 WCHAR deferredLabel[64];
 
 static void startFade() {
+    EnterCriticalSection(&g_csRender);
     if(newStrokeCount > 0) {
         newStrokeCount -= SHOWTIMER_INTERVAL;
     }
@@ -303,9 +311,11 @@ static void startFade() {
     if(dirty) {
         updateLayeredWindow(hMainWnd);
     }
+    LeaveCriticalSection(&g_csRender);
 }
 
 bool outOfLine(LPCWSTR text) {
+    if(labelCount == 0) return true;
     size_t newLen = wcslen(text);
     if(keyLabels[labelCount-1].text+keyLabels[labelCount-1].length+newLen >= textBufferEnd) {
         wcscpy_s(textBuffer, MAXCHARS, keyLabels[labelCount-1].text);
@@ -326,6 +336,7 @@ bool outOfLine(LPCWSTR text) {
  * behavior 2: replace last label with text
  */
 void showText(LPCWSTR text, int behavior = 0) {
+    EnterCriticalSection(&g_csRender);
     SetWindowPos(hMainWnd,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE);
     size_t newLen = wcslen(text);
 
@@ -385,9 +396,11 @@ void showText(LPCWSTR text, int behavior = 0) {
     updateLabel(labelCount-1);
     newStrokeCount = labelSettings.keyStrokeDelay;
     updateLayeredWindow(hMainWnd);
+    LeaveCriticalSection(&g_csRender);
 }
 
 void updateCanvasSize(const POINT &pt) {
+    EnterCriticalSection(&g_csRender);
     for(DWORD i = 0; i < labelCount; i ++) {
         if(keyLabels[i].time > 0) {
             eraseLabel(i);
@@ -407,6 +420,7 @@ void updateCanvasSize(const POINT &pt) {
     line << "pt: {" << pt.x << "," <<  pt.y << "};\n";
     log(line);
 #endif
+    LeaveCriticalSection(&g_csRender);
 }
 void createCanvas() {
     HDC hdc = GetDC(hMainWnd);
@@ -414,24 +428,33 @@ void createCanvas() {
     HBITMAP hbitmap = CreateCompatibleBitmap(hdc, desktopRect.right - desktopRect.left, desktopRect.bottom - desktopRect.top);
     HBITMAP hBitmapOld = (HBITMAP)SelectObject(hdcBuffer, (HGDIOBJ)hbitmap);
     ReleaseDC(hMainWnd, hdc);
-    DeleteObject(hBitmapOld);
+    EnterCriticalSection(&g_csRender);
     if(gCanvas) {
         delete gCanvas;
+        SelectObject(g_hCanvasDC, g_hCanvasOldBitmap);
+        DeleteObject(g_hCanvasBitmap);
+        DeleteDC(g_hCanvasDC);
     }
     gCanvas = new Graphics(hdcBuffer);
+    g_hCanvasDC = hdcBuffer;
+    g_hCanvasBitmap = hbitmap;
+    g_hCanvasOldBitmap = hBitmapOld;
     gCanvas->SetSmoothingMode(SmoothingModeAntiAlias);
     gCanvas->SetTextRenderingHint(TextRenderingHintAntiAlias);
+    LeaveCriticalSection(&g_csRender);
 }
 void prepareLabels() {
     HDC hdc = GetDC(hMainWnd);
     HFONT hlabelFont = CreateFontIndirect(&labelSettings.font);
     HFONT hFontOld = (HFONT)SelectObject(hdc, hlabelFont);
-    DeleteObject(hFontOld);
 
+    EnterCriticalSection(&g_csRender);
     if(fontPlus) {
         delete fontPlus;
     }
     fontPlus = new Font(hdc, hlabelFont);
+    SelectObject(hdc, hFontOld);
+    DeleteObject(hlabelFont);
     ReleaseDC(hMainWnd, hdc);
     RectF box;
     PointF origin(0, 0);
@@ -460,6 +483,7 @@ void prepareLabels() {
             updateLabel(i);
         }
     }
+    LeaveCriticalSection(&g_csRender);
 
     stamp(hWndStamp, branding);
 }
@@ -500,8 +524,10 @@ void positionOrigin(int action, POINT &pt) {
         deskOrigin.x = pt.x;
         deskOrigin.y = pt.y;
         updateCanvasSize(pt);
+        EnterCriticalSection(&g_csRender);
         clearColor.SetValue(0x007f7f7f);
         gCanvas->Clear(clearColor);
+        LeaveCriticalSection(&g_csRender);
     }
 }
 BOOL ColorDialog ( HWND hWnd, COLORREF &clr ) {
@@ -876,8 +902,10 @@ BOOL CALLBACK SettingsWndProc(HWND hwndDlg, UINT msg, WPARAM wParam, LPARAM lPar
                 case IDC_POSITION:
                     {
                         alignment = ComboBox_GetCurSel(GetDlgItem(hwndDlg, IDC_ALIGNMENT));
+                        EnterCriticalSection(&g_csRender);
                         clearColor.SetValue(0x7f7f7f7f);
                         gCanvas->Clear(clearColor);
+                        LeaveCriticalSection(&g_csRender);
                         showText(L"\u254b", 1);
                         fadeLastLabel(FALSE);
                         positioning = TRUE;
@@ -932,8 +960,8 @@ BOOL CALLBACK SettingsWndProc(HWND hwndDlg, UINT msg, WPARAM wParam, LPARAM lPar
                     prepareLabels();
                     saveSettings();
                 case IDCANCEL:
-                    EndDialog(hwndDlg, wParam);
                     previewTimer.Stop();
+                    EndDialog(hwndDlg, wParam);
                     return TRUE;
             }
     }
@@ -1070,6 +1098,19 @@ LRESULT CALLBACK WindowFunc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPara
 #endif
                     case MENU_EXIT:
                         Shell_NotifyIcon( NIM_DELETE, &nid );
+                        showTimer.StopAndWait();
+                        previewTimer.StopAndWait();
+                        if(kbdhook) UnhookWindowsHookEx(kbdhook);
+                        if(moshook) UnhookWindowsHookEx(moshook);
+                        UnregisterHotKey(NULL, 1);
+                        delete gCanvas;
+                        if(g_hCanvasDC) {
+                            SelectObject(g_hCanvasDC, g_hCanvasOldBitmap);
+                            DeleteObject(g_hCanvasBitmap);
+                            DeleteDC(g_hCanvasDC);
+                        }
+                        delete fontPlus;
+                        DeleteCriticalSection(&g_csRender);
                         ExitProcess(0);
                         break;
                     default:
@@ -1207,6 +1248,8 @@ int WINAPI WinMain(HINSTANCE hThisInst, HINSTANCE hPrevInst,
     ULONG_PTR           gdiplusToken;
     GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
 
+    InitializeCriticalSection(&g_csRender);
+
     if(!MyRegisterClassEx(hThisInst, szWinName, WindowFunc)) {
         MessageBox(NULL, L"Could not register window class", L"Error", MB_OK);
         return 0;
@@ -1281,11 +1324,19 @@ int WINAPI WinMain(HINSTANCE hThisInst, HINSTANCE hPrevInst,
         }
     }
 
-    UnhookWindowsHookEx(kbdhook);
-    UnhookWindowsHookEx(moshook);
+    showTimer.StopAndWait();
+    previewTimer.StopAndWait();
+    if(kbdhook) UnhookWindowsHookEx(kbdhook);
+    if(moshook) UnhookWindowsHookEx(moshook);
     UnregisterHotKey(NULL, 1);
     delete gCanvas;
+    if(g_hCanvasDC) {
+        SelectObject(g_hCanvasDC, g_hCanvasOldBitmap);
+        DeleteObject(g_hCanvasBitmap);
+        DeleteDC(g_hCanvasDC);
+    }
     delete fontPlus;
+    DeleteCriticalSection(&g_csRender);
 #ifdef _DEBUG
     fclose(capStream);
     fclose(logStream);
