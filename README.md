@@ -14,7 +14,3 @@ keystroke visualizer for Windows, lets you easily display your keystrokes while 
 ## License
 
 MIT License
-
-## Screenshot
-
-![image](./pic/keycastow.png)
